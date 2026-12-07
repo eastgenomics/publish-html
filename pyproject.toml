@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "publish-html"
+version = "0.1.0"
+description = "Publish one HTML file to the hospital-network-only site, from Claude Code or DNAnexus jobs"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+# PutObject IfNoneMatch needs a 2024+ botocore; stay below 2 so the app's vendored 1.43.x satisfies it.
+dependencies = ["boto3>=1.36,<2"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "bandit>=1.7", "pip-audit>=2.7"]
+
+[project.scripts]
+publish-html = "publish_html.cli:entry"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/publish_html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+
+[tool.coverage.run]
+source = ["publish_html"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "S", "BLE", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["publish_html", "helpers"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106", "S107"]

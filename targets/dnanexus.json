@@ -1,0 +1,14 @@
+{
+  "auth": {
+    "method": "web_identity",
+    "role_arn": "arn:aws:iam::380277572095:role/eggd-publish-html",
+    "audience": "eggd-publish-html"
+  },
+  "region": "eu-west-2",
+  "bucket": "cancer-igv",
+  "prefix": "igv",
+  "domain": "east.genomics-resources.uk",
+  "cache_control": "no-store",
+  "include_filename_in_url": false,
+  "max_bytes": 209715200
+}

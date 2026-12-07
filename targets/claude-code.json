@@ -1,0 +1,15 @@
+{
+  "auth": {
+    "method": "sso_profile",
+    "profile": "claude-code-publish",
+    "account_id": "380277572095",
+    "permission_set": "claude-code-publish"
+  },
+  "region": "eu-west-2",
+  "bucket": "binfx-claude-pages",
+  "prefix": "claude",
+  "domain": "pages.east.genomics-resources.uk",
+  "cache_control": "no-store",
+  "include_filename_in_url": false,
+  "max_bytes": 20971520
+}
