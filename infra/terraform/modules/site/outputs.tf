@@ -1,0 +1,10 @@
+output "bucket_name" { value = aws_s3_bucket.site.bucket }
+output "bucket_arn" { value = aws_s3_bucket.site.arn }
+output "object_arn" { value = local.object_arn }
+output "distribution_arn" { value = aws_cloudfront_distribution.site.arn }
+output "fqdn" { value = var.fqdn }
+output "web_acl_id" { value = aws_cloudfront_distribution.site.web_acl_id }
+output "ipv6_enabled" { value = aws_cloudfront_distribution.site.is_ipv6_enabled }
+output "lifecycle_rules" { value = aws_s3_bucket_lifecycle_configuration.site.rule }
+output "distribution_id" { value = aws_cloudfront_distribution.site.id }
+output "cloudfront_domain_name" { value = aws_cloudfront_distribution.site.domain_name }

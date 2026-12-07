@@ -1,0 +1,12 @@
+variable "name" { type = string } # names OAC/headers; "eggd-publish-html" for DNAnexus keeps existing names
+variable "fqdn" { type = string }
+variable "zone_id" { type = string }
+variable "bucket_name" { type = string }
+variable "prefix" { type = string }
+variable "retention_days" { type = number }
+variable "web_acl_arn" { type = string }
+variable "headers_policy_id" { type = string }
+variable "cache_policy_id" { type = string } # passed in: no data sources in the module
+variable "log_bucket_id" { type = string }
+variable "log_bucket_domain_name" { type = string }
+variable "cloudfront_log_prefix" { type = string } # "cloudfront/" for DNAnexus (unchanged)

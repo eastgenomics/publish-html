@@ -1,0 +1,5 @@
+# Copy to terraform.tfvars (gitignored) and fill in. Find principal IDs in Identity Center.
+# Pilot: one user. Rollout: a group, once DESIGN.md open question 11.6 is closed.
+assignments = [
+  { principal_type = "USER", principal_id = "00000000-0000-0000-0000-000000000000" },
+]
