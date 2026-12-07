@@ -60,8 +60,8 @@ def _open_session(profile: str, region: str):
         profiles = core.available_profiles
     except BotoCoreError as err:
         raise CredentialError(f"cannot read the AWS config: {aws_error_code(err)}") from err
-    if profile not in profiles:
-        raise CredentialError(f"AWS profile {profile} not found; see REFERENCE.md §4")
+    if profile not in profiles:  # botocore also lands here if it could not open the config file
+        raise CredentialError(f"AWS profile {profile} not found in the AWS config; see REFERENCE.md §4")
     return boto3.Session(botocore_session=core, region_name=region)
 
 

@@ -7,8 +7,10 @@ serves two kinds of publisher:
 - **DNAnexus jobs:** log in with the job identity token (`web_identity`), normally through the
   `eggd_publish_html` app.
 
-Each publish uploads `<prefix>/<uuid>.html` with `PutObject` and `If-None-Match: *`, so an
-existing object is never replaced, and prints `https://<domain>/<prefix>/<uuid>.html`. Pages are
+Each publish uploads one object with `PutObject` and `If-None-Match: *`, so an existing object is
+never replaced, and prints its URL. With the shipped targets the key is `<prefix>/<uuid>.html`
+and the URL `https://<domain>/<prefix>/<uuid>.html`. A target with `include_filename_in_url: true`
+uses `<prefix>/<uuid>/<file name>` instead. Pages are
 served by CloudFront to the hospital network only.
 
 The design and build specification is in [`specification/`](specification/README.md).
@@ -49,8 +51,9 @@ Tokens, credentials and AWS error messages are never printed.
 
 ## Safety properties
 
-- Create-only uploads. Keys are random UUIDs; the CLI has no way to choose one (the shipped
-  targets also keep the file name out of the URL).
+- Create-only uploads. The CLI always uses a new random UUID in the key and has no flag to choose
+  one. (The library's `publish()` takes an `object_id` so that tests can fix the UUID; it must be a
+  UUID.)
 - DNAnexus credentials last 900 seconds, through an unsigned, pinned regional STS endpoint.
 - The SSO path refuses any identity other than the target's permission set in the target's account.
 - Every AWS client uses its regional AWS endpoint, and configured endpoint overrides
