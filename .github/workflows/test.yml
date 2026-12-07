@@ -21,11 +21,53 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install --require-hashes -r ci/requirements-test.txt
-      - run: python -m pip install --no-deps -e .
+      # The locked hatchling builds the editable install; pip check catches a lock that no longer
+      # satisfies pyproject.toml (the install itself uses --no-deps).
+      - run: python -m pip install --no-deps --no-build-isolation -e .
+      - run: python -m pip check
       - run: python -m pytest --cov --cov-fail-under=95
-      - run: python -m ruff check src tests
+      - run: python -m pytest -p no:cacheprovider infra/tests
+      - run: python -m ruff check src tests infra/tests
       - run: python -m bandit -q -r src
-      # Audit once, on the runtime the DNAnexus worker uses. On 3.10 the lock resolves
-      # filelock 4.1.0 (a pip-audit dependency, CI only): its fixes need Python >= 3.11.
       - if: matrix.python == '3.12'
-        run: python -m pip_audit -r ci/requirements-test.txt --require-hashes --disable-pip
+        run: |
+          python -m pip_audit -r ci/requirements-test.txt --require-hashes --disable-pip
+          python -m pip_audit -r ci/requirements-app.txt --require-hashes --disable-pip
+          python -m pip_audit -r ci/requirements-build.txt --require-hashes --disable-pip
+      # On 3.10 the lock resolves filelock 4.1.0 (a pip-audit dependency, CI only): every fixed
+      # filelock release needs Python >= 3.11. Any other finding still fails the job.
+      - if: matrix.python == '3.10'
+        run: |
+          python -m pip_audit -r ci/requirements-test.txt --require-hashes --disable-pip -f json -o audit.json || true
+          python ci/check_audit.py audit.json filelock
+
+  # The wheel that release.yml builds, installed outside the source tree with the runtime pins the
+  # DNAnexus app vendors (boto3/botocore 1.43.121), on the worker's Python.
+  wheel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --require-hashes -r ci/requirements-build.txt
+      - run: python -m build --wheel --no-isolation --outdir dist
+      - run: python -m venv /tmp/wheel-env
+      - run: /tmp/wheel-env/bin/python -m pip install --require-hashes -r ci/requirements-test.txt
+      - run: /tmp/wheel-env/bin/python -m pip install --require-hashes --no-deps -r ci/requirements-app.txt
+      - run: /tmp/wheel-env/bin/python -m pip install --no-deps dist/*.whl
+      - run: /tmp/wheel-env/bin/python -m pip check
+      - name: The tests import the installed wheel, not src/
+        run: |
+          /tmp/wheel-env/bin/python -c "import boto3, publish_html; assert 'site-packages' in publish_html.__file__, publish_html.__file__; assert boto3.__version__ == '1.43.121', boto3.__version__"
+          /tmp/wheel-env/bin/publish-html --help
+      - run: /tmp/wheel-env/bin/python -m pytest -p no:cacheprovider tests
+      - name: The release tag check accepts the package version and refuses any other
+        run: |
+          version=$(grep -Po '(?<=^version = ")[^"]+' pyproject.toml)
+          ci/check_tag.sh "v${version}"
+          if ci/check_tag.sh "v0.0.0-not-the-version"; then exit 1; fi
+          test -f "dist/publish_html-${version}-py3-none-any.whl"

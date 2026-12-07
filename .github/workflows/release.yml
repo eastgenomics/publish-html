@@ -6,17 +6,21 @@ permissions: {}
 jobs:
   wheel:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write # create the release; nothing else
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
+        with:
+          python-version: "3.12"
       - name: Check the tag matches the package version
-        run: test "v$(grep -Po '(?<=^version = ")[^"]+' pyproject.toml)" = "${GITHUB_REF_NAME}"
-      - run: uv build --wheel
+        run: ci/check_tag.sh "${GITHUB_REF_NAME}"
+      # The same hashed builder the PR "wheel" job tests; no build isolation, so nothing unpinned.
+      - run: python -m pip install --require-hashes -r ci/requirements-build.txt
+      - run: python -m build --wheel --no-isolation --outdir dist
       - run: cd dist && sha256sum *.whl > SHA256SUMS
       - run: gh release create "${GITHUB_REF_NAME}" dist/*.whl dist/SHA256SUMS --verify-tag --notes-file CHANGELOG.md
         env:
