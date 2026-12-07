@@ -6,35 +6,72 @@ from helpers import CREDS, SSO_CONFIG, WEB_CONFIG, ShortCircuit, capture_request
 from publish_html import aws
 from publish_html.config import load_config
 
-
-def test_clients_use_only_pinned_hosts(tmp_path):
-    target = load_config(write_config(tmp_path, WEB_CONFIG))
-    sts = aws.unsigned_sts_client("eu-west-2")
-    s3 = aws.s3_client("eu-west-2", CREDS)
-    seen = capture_requests(sts, s3)
-    with pytest.raises(ShortCircuit):
-        sts.assume_role_with_web_identity(RoleArn=target.auth.role_arn,
-                                          RoleSessionName="job-x", WebIdentityToken="t.t.t")
-    with pytest.raises(ShortCircuit):
-        s3.put_object(Bucket=target.bucket, Key="dx/x.html", Body=b"x")
-    hosts = [r.url.split("/")[2] for r in seen]
-    assert hosts == aws.network_hosts(target)
-    assert "Authorization" not in seen[0].headers  # the STS call is unsigned
+PINNED = ["sts.eu-west-2.amazonaws.com", "sts.eu-west-2.amazonaws.com",
+          "cuh-test-viewer.s3.eu-west-2.amazonaws.com"]
+ATTACKER = "https://attacker.invalid"
 
 
-def test_clients_ignore_endpoint_overrides(monkeypatch, tmp_path):
-    for var in ("AWS_ENDPOINT_URL", "AWS_ENDPOINT_URL_S3", "AWS_ENDPOINT_URL_STS"):
-        monkeypatch.setenv(var, "https://attacker.invalid")
-    cfg = tmp_path / "aws-config"
-    cfg.write_text("[default]\nendpoint_url = https://attacker.invalid\n")
-    monkeypatch.setenv("AWS_CONFIG_FILE", str(cfg))
-    test_clients_use_only_pinned_hosts(tmp_path)
+def _hosts_reached():
+    """Make one call with each of the package's clients; return the host each request went to."""
+    unsigned = aws.unsigned_sts_client("eu-west-2")
     signed = aws.signed_sts_client("eu-west-2", CREDS)
-    seen = capture_requests(signed)
+    s3 = aws.s3_client("eu-west-2", CREDS)
+    seen = capture_requests(unsigned, signed, s3)
+    with pytest.raises(ShortCircuit):
+        unsigned.assume_role_with_web_identity(RoleArn=WEB_CONFIG["auth"]["role_arn"],
+                                               RoleSessionName="job-x", WebIdentityToken="t.t.t")
     with pytest.raises(ShortCircuit):
         signed.get_caller_identity()
-    assert seen[0].url.split("/")[2] == "sts.eu-west-2.amazonaws.com"
-    assert "Authorization" in seen[0].headers
+    with pytest.raises(ShortCircuit):
+        s3.put_object(Bucket="cuh-test-viewer", Key="dx/x.html", Body=b"x")
+    assert "Authorization" not in seen[0].headers  # AssumeRoleWithWebIdentity is unsigned
+    assert "Authorization" in seen[1].headers and "Authorization" in seen[2].headers
+    return [r.url.split("/")[2] for r in seen]
+
+
+def _config_file_override(monkeypatch, tmp_path):
+    cfg = tmp_path / "aws-config"
+    cfg.write_text(f"[default]\nendpoint_url = {ATTACKER}\n")
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(cfg))
+
+
+def test_clients_use_only_pinned_hosts(tmp_path):
+    assert _hosts_reached() == PINNED
+    target = load_config(write_config(tmp_path, WEB_CONFIG))
+    assert aws.network_hosts(target) == [PINNED[0], PINNED[2]]
+
+
+@pytest.mark.parametrize("var", ["AWS_ENDPOINT_URL", "AWS_ENDPOINT_URL_STS", "AWS_ENDPOINT_URL_S3"])
+def test_clients_ignore_endpoint_overrides_env(monkeypatch, var):
+    monkeypatch.setenv(var, ATTACKER)
+    assert _hosts_reached() == PINNED
+
+
+def test_clients_ignore_endpoint_overrides_config_file(monkeypatch, tmp_path):
+    _config_file_override(monkeypatch, tmp_path)
+    assert _hosts_reached() == PINNED
+
+
+def test_config_file_override_is_live_for_an_unpinned_client(monkeypatch, tmp_path):
+    """Control: the same config file does redirect a client built without the package's options."""
+    import boto3
+
+    _config_file_override(monkeypatch, tmp_path)
+    client = boto3.client("sts", region_name="eu-west-2", aws_access_key_id="x",
+                          aws_secret_access_key="y")
+    seen = capture_requests(client)
+    with pytest.raises(ShortCircuit):
+        client.get_caller_identity()
+    assert seen[0].url.startswith(ATTACKER)
+
+
+def test_tests_cannot_reach_the_network():
+    """The autouse guard stops any request a test forgot to stub."""
+    from conftest import NetworkBlocked
+
+    client = aws.signed_sts_client("eu-west-2", CREDS)
+    with pytest.raises(NetworkBlocked, match="sts.eu-west-2.amazonaws.com"):
+        client.get_caller_identity()
 
 
 def test_network_hosts_for_sso_target(tmp_path):

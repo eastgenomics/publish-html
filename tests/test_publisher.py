@@ -126,9 +126,9 @@ def test_web_no_upload_when_sts_refuses(html, web):
                 s3_client_factory=factory, object_id=FIXED_ID)
 
 
-# ---------------------------------------------------------------- Claude Code (golden examples)
+# ---------------------------------------------------------------- Claude Code
 
-def test_sso_golden_accepted(tmp_path, sso):
+def test_sso_accepted(tmp_path, sso):
     page = tmp_path / "depth-summary.html"
     page.write_bytes(b"<!doctype html>" + b"x" * 2033)  # 2,048 bytes
     sts, sts_stubber = sts_stub(signed=True)
@@ -143,7 +143,7 @@ def test_sso_golden_accepted(tmp_path, sso):
                                                         f"claude/{FIXED_ID}.html", 2048)
 
 
-def test_sso_golden_admin_refused_without_upload(html, sso):
+def test_sso_admin_refused_without_upload(html, sso):
     sts, sts_stubber = sts_stub(signed=True)
     expect_caller(sts_stubber, ADMIN_ARN)
 

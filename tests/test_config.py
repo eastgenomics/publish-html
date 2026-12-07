@@ -6,36 +6,42 @@ import pytest
 from helpers import SSO_CONFIG, WEB_CONFIG, write_config
 from publish_html.config import load_config
 from publish_html.errors import ConfigError
-from publish_html.models import SsoProfileAuth, WebIdentityAuth
+from publish_html.models import SsoProfileAuth, Target, WebIdentityAuth
 
 TARGETS = Path(__file__).resolve().parents[1] / "targets"
 
 
+def _target_from(config):
+    """The Target a config dict should load to: every field, as in the ported full-config check."""
+    auth = dict(config["auth"])
+    method = auth.pop("method")
+    auth_cls = WebIdentityAuth if method == "web_identity" else SsoProfileAuth
+    return Target(auth=auth_cls(**auth), **{k: v for k, v in config.items() if k != "auth"})
+
+
 def test_web_identity_config(tmp_path):
-    target = load_config(write_config(tmp_path, WEB_CONFIG))
-    assert target.auth == WebIdentityAuth(WEB_CONFIG["auth"]["role_arn"], "eggd-publish-html")
-    assert (target.bucket, target.prefix, target.max_bytes) == ("cuh-test-viewer", "dx", 209715200)
+    assert load_config(write_config(tmp_path, WEB_CONFIG)) == _target_from(WEB_CONFIG)
 
 
 def test_sso_config(tmp_path):
-    target = load_config(write_config(tmp_path, SSO_CONFIG))
-    assert target.auth == SsoProfileAuth("claude-code-publish", "380277572095", "claude-code-publish")
+    assert load_config(write_config(tmp_path, SSO_CONFIG)) == _target_from(SSO_CONFIG)
 
 
 def test_shipped_dnanexus_target():
-    target = load_config(TARGETS / "dnanexus.json")
-    assert isinstance(target.auth, WebIdentityAuth)
-    assert (target.bucket, target.prefix, target.domain, target.max_bytes) == (
-        "cancer-igv", "igv", "east.genomics-resources.uk", 209715200)
-    assert target.cache_control == "no-store" and target.include_filename_in_url is False
+    assert load_config(TARGETS / "dnanexus.json") == Target(
+        auth=WebIdentityAuth(role_arn="arn:aws:iam::380277572095:role/eggd-publish-html",
+                             audience="eggd-publish-html"),
+        region="eu-west-2", bucket="cancer-igv", prefix="igv", domain="east.genomics-resources.uk",
+        cache_control="no-store", include_filename_in_url=False, max_bytes=209715200)
 
 
 def test_shipped_claude_code_target():
-    target = load_config(TARGETS / "claude-code.json")
-    assert target.auth == SsoProfileAuth("claude-code-publish", "380277572095", "claude-code-publish")
-    assert (target.bucket, target.prefix, target.domain, target.max_bytes) == (
-        "binfx-claude-pages", "claude", "pages.east.genomics-resources.uk", 20971520)
-    assert target.cache_control == "no-store" and target.include_filename_in_url is False
+    assert load_config(TARGETS / "claude-code.json") == Target(
+        auth=SsoProfileAuth(profile="claude-code-publish", account_id="380277572095",
+                            permission_set="claude-code-publish"),
+        region="eu-west-2", bucket="binfx-claude-pages", prefix="claude",
+        domain="pages.east.genomics-resources.uk", cache_control="no-store",
+        include_filename_in_url=False, max_bytes=20971520)
 
 
 @pytest.mark.parametrize("overrides, message", [
