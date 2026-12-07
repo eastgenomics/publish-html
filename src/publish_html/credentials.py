@@ -40,22 +40,42 @@ LOGIN_NEEDED = {
 }
 
 
-def _login_needed(profile: str) -> CredentialError:
-    return CredentialError(f"SSO login needed: run  aws sso login --profile {profile}")
+def _login_needed(profile: str, why: str = "") -> CredentialError:
+    return CredentialError(f"SSO login needed{why}: run  aws sso login --profile {profile}")
+
+
+def _open_session(profile: str, region: str):
+    """A boto3 session for the profile whose every client ignores configured endpoint URLs.
+
+    botocore builds its own SSO and SSO-OIDC clients to fetch role credentials and refresh the
+    SSO token. Those clients carry the SSO bearer and refresh tokens, so they must not follow an
+    AWS_ENDPOINT_URL* variable or an endpoint_url in the AWS config either."""
+    import boto3
+    import botocore.session
+    from botocore.exceptions import BotoCoreError
+
+    core = botocore.session.Session(profile=profile)
+    core.set_config_variable("ignore_configured_endpoint_urls", True)
+    try:
+        profiles = core.available_profiles
+    except BotoCoreError as err:
+        raise CredentialError(f"cannot read the AWS config: {aws_error_code(err)}") from err
+    if profile not in profiles:
+        raise CredentialError(f"AWS profile {profile} not found; see REFERENCE.md §4")
+    return boto3.Session(botocore_session=core, region_name=region)
 
 
 def load_sso_credentials(profile: str, region: str) -> Credentials:
-    """Role credentials for an Identity Center profile. Never writes to ~/.aws."""
-    import boto3
-    from botocore.exceptions import ProfileNotFound
+    """Role credentials for an Identity Center profile.
 
-    try:
-        session = boto3.Session(profile_name=profile, region_name=region)
-    except ProfileNotFound as err:
-        raise CredentialError(f"AWS profile {profile} not found; see REFERENCE.md §4") from err
+    botocore may refresh the cached SSO token and write it back to ~/.aws/sso/cache; inside a
+    sandbox where that directory is read-only the write fails, and the user is asked to log in."""
+    session = _open_session(profile, region)
     try:
         resolved = session.get_credentials()
         frozen = resolved.get_frozen_credentials() if resolved is not None else None
+    except OSError as err:  # the refreshed token could not be written back to the SSO cache
+        raise _login_needed(profile, " (the SSO token could not be refreshed here)") from err
     except Exception as err:  # noqa: BLE001 - botocore's SSO errors share no useful base class
         if type(err).__name__ in LOGIN_NEEDED:
             raise _login_needed(profile) from err

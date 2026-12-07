@@ -17,7 +17,7 @@ The design and build specification is in [`specification/`](specification/README
 
 ```bash
 uv venv && uv pip install -e '.[dev]'
-uv run pytest        # offline: every AWS call is stubbed
+uv run pytest        # offline: every AWS call is stubbed, and any unstubbed request fails the test
 ```
 
 ## Use
@@ -44,14 +44,18 @@ publish-html --html FILE --config FILE [--token-file FILE] [--job-id ID] [--json
 | `--json` | Print `{"url","bucket","key","size","sha256"}` instead of the bare URL |
 
 Exit 0 prints the URL (or JSON) on stdout. Any failure prints one redacted `ERROR: …` line on
-stderr and exits 1. Tokens, credentials and AWS error messages are never printed.
+stderr and exits 1. Missing or unknown flags are reported by argparse (usage text, exit 2).
+Tokens, credentials and AWS error messages are never printed.
 
 ## Safety properties
 
-- Create-only uploads; keys are random UUIDs and cannot be chosen by the caller.
+- Create-only uploads. Keys are random UUIDs; the CLI has no way to choose one (the shipped
+  targets also keep the file name out of the URL).
 - DNAnexus credentials last 900 seconds, through an unsigned, pinned regional STS endpoint.
 - The SSO path refuses any identity other than the target's permission set in the target's account.
-- Every AWS client uses an explicit regional endpoint; configured endpoint overrides are ignored.
+- Every AWS client uses its regional AWS endpoint, and configured endpoint overrides
+  (`AWS_ENDPOINT_URL*`, `endpoint_url` in the AWS config) are ignored. That includes the clients
+  botocore creates itself to fetch SSO role credentials and refresh the SSO token.
 
 ## Layout
 
