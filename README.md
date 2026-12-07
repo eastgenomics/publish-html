@@ -19,7 +19,7 @@ The design and build specification is in [`specification/`](specification/README
 
 ```bash
 uv venv && uv pip install -e '.[dev]'
-uv run pytest        # offline: every AWS call is stubbed, and any unstubbed request fails the test
+uv run pytest        # offline: AWS calls are stubbed, and a request that reaches the network layer fails the test
 ```
 
 ## Use
@@ -45,8 +45,8 @@ publish-html --html FILE --config FILE [--token-file FILE] [--job-id ID] [--json
 | `--job-id` | DNAnexus job ID, used as the STS session name |
 | `--json` | Print `{"url","bucket","key","size","sha256"}` instead of the bare URL |
 
-Exit 0 prints the URL (or JSON) on stdout. Any failure prints one redacted `ERROR: …` line on
-stderr and exits 1. Missing or unknown flags are reported by argparse (usage text, exit 2).
+Exit 0 prints the URL (or JSON) on stdout. A failed publish prints one redacted `ERROR: …` line
+on stderr and exits 1. Missing or unknown flags are reported by argparse instead (usage text, exit 2).
 Tokens, credentials and AWS error messages are never printed.
 
 ## Safety properties

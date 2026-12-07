@@ -1,5 +1,8 @@
 # src/publish_html/cli.py
-"""publish-html: publish one HTML file and print its URL. Errors are one redacted line on stderr."""
+"""publish-html: publish one HTML file and print its URL.
+
+A publish failure is one redacted ERROR line on stderr (exit 1); argparse reports bad flags itself
+(usage text, exit 2)."""
 
 from __future__ import annotations
 
