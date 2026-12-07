@@ -43,6 +43,18 @@ mock_provider "aws" {
   }
 }
 
+# Real-looking values where an assertion compares them with the target.
+override_resource {
+  target          = module.dnanexus.aws_s3_bucket.site
+  override_during = plan
+  values          = { arn = "arn:aws:s3:::cancer-igv" }
+}
+override_resource {
+  target          = aws_iam_role.upload
+  override_during = plan
+  values          = { id = "eggd-publish-html", arn = "arn:aws:iam::380277572095:role/eggd-publish-html" }
+}
+
 variables {
   allowed_cidrs = ["192.0.2.0/24"]
 }
@@ -68,8 +80,20 @@ run "dnanexus_target_matches" {
     error_message = "targets/dnanexus.json region, bucket, prefix and domain must match the DNAnexus site"
   }
   assert {
-    condition     = module.dnanexus.object_arn == "arn:aws:s3:::mock-bucket/${var.target.prefix}/*"
-    error_message = "the upload role's resource must be the target's prefix"
+    condition     = aws_iam_role.upload.arn == var.target.auth.role_arn
+    error_message = "targets/dnanexus.json role_arn must be the upload role's ARN"
+  }
+  assert {
+    condition = (length(data.aws_iam_policy_document.dnanexus_upload.statement) == 1 && alltrue([
+      for s in data.aws_iam_policy_document.dnanexus_upload.statement :
+      s.effect == "Allow" && toset(s.actions) == toset(["s3:PutObject"])
+      && toset(s.resources) == toset(["arn:aws:s3:::${var.target.bucket}/${var.target.prefix}/*"])
+    ]))
+    error_message = "the upload role may only PutObject under the target's bucket and prefix"
+  }
+  assert {
+    condition     = aws_iam_role_policy.upload.role == aws_iam_role.upload.id && aws_iam_role_policy.upload.policy == data.aws_iam_policy_document.dnanexus_upload.json
+    error_message = "the upload policy must be attached to the upload role"
   }
 }
 

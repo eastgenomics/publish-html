@@ -9,6 +9,12 @@ mock_provider "aws" {
   }
 }
 
+override_resource {
+  target          = aws_ssoadmin_permission_set.publish
+  override_during = plan
+  values          = { arn = "arn:aws:sso:::permissionSet/ssoins-0000000000000000/ps-0000000000000000" }
+}
+
 variables {
   assignments = [
     { principal_type = "USER", principal_id = "00000000-0000-0000-0000-000000000001" },
@@ -42,8 +48,29 @@ run "create_only_on_the_claude_code_prefix" {
   }
 }
 
+run "policy_is_attached_to_the_permission_set" {
+  command = plan
+
+  assert {
+    condition = (aws_ssoadmin_permission_set_inline_policy.publish.permission_set_arn == aws_ssoadmin_permission_set.publish.arn
+      && aws_ssoadmin_permission_set_inline_policy.publish.inline_policy == data.aws_iam_policy_document.publish.json
+    && aws_ssoadmin_permission_set_inline_policy.publish.instance_arn == "arn:aws:sso:::instance/ssoins-0000000000000000")
+    error_message = "the create-only policy must be the permission set's inline policy"
+  }
+}
+
 run "assignments_are_in_the_site_account" {
   command = plan
+
+  assert {
+    condition = (toset([for a in aws_ssoadmin_account_assignment.publishers : "${a.principal_type}:${a.principal_id}"])
+    == toset([for a in var.assignments : "${a.principal_type}:${a.principal_id}"]))
+    error_message = "exactly the principals in var.assignments must be assigned"
+  }
+  assert {
+    condition     = alltrue([for a in aws_ssoadmin_account_assignment.publishers : a.permission_set_arn == aws_ssoadmin_permission_set.publish.arn])
+    error_message = "every assignment must be to the publish permission set"
+  }
 
   assert {
     condition = (length(aws_ssoadmin_account_assignment.publishers) == 2 && alltrue([

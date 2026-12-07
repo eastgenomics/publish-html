@@ -29,17 +29,43 @@ reviewed default.
 
 ## 0. Plan and apply `infra/terraform`
 
-On a fresh checkout, create `terraform.tfvars` from the example and fill in the hospital egress
-CIDRs (the same values as the live web ACL; ask the team, or read the WAF IP set
-`eggd-publish-html-hospital-egress` in us-east-1). Never overwrite an existing file:
+**Step 1, on a fresh checkout only:** create `terraform.tfvars` from the example (never overwrite
+an existing one), and replace the example `allowed_cidrs` with the hospital egress CIDRs. They
+are the same values as the live web ACL: ask the team, or read the WAF IP set
+`eggd-publish-html-hospital-egress` (CLOUDFRONT scope, us-east-1).
 
 ```bash
 cd infra/terraform
 [ -e terraform.tfvars ] || cp terraform.tfvars.example terraform.tfvars
-grep -q 'x.x.x.x' terraform.tfvars && echo "STOP: fill in allowed_cidrs first"
-grep -q '^dnanexus_apps' terraform.tfvars && echo "STOP: remove dnanexus_apps from terraform.tfvars"
-terraform init
-terraform plan -out=publish.tfplan
+"${EDITOR:-nano}" terraform.tfvars
+```
+
+**Step 2:** check, init and plan, in one block that stops at the first problem. The last check
+confirms that the saved plan uses the reviewed `dnanexus_apps` default from `variables.tf`, and
+not a local override.
+
+```bash
+(
+  set -euo pipefail
+  if grep -q 'x\.x\.x\.x' terraform.tfvars; then
+    echo "STOP: allowed_cidrs still has the example values" >&2; exit 1
+  fi
+  if grep -Eqs '^[[:space:]]*dnanexus_apps[[:space:]]*=' terraform.tfvars ./*.auto.tfvars \
+     || [ -n "${TF_VAR_dnanexus_apps:-}" ]; then
+    echo "STOP: dnanexus_apps is set locally; remove it and use the reviewed default" >&2; exit 1
+  fi
+  terraform init -input=false
+  terraform plan -input=false -out=publish.tfplan
+  terraform show -json publish.tfplan | python3 -c '
+import json, re, sys
+planned = json.load(sys.stdin)["variables"]["dnanexus_apps"]["value"]
+text = open("variables.tf").read()
+block = text[text.index("variable \"dnanexus_apps\""):]
+default = json.loads(re.search(r"default\s*=\s*(\[[^\]]*\])", block).group(1))
+if planned != default:
+    sys.exit(f"STOP: the plan uses dnanexus_apps {planned}; the reviewed default is {default}")
+print("dnanexus_apps in the plan is the reviewed default:", planned)'
+)
 ```
 
 The first plan after moving from `eggd_publish_html` must read `… to add, … to change, 0 to
@@ -83,14 +109,21 @@ For a Claude Code page use `BUCKET=binfx-claude-pages`, `KEY="claude/PUT-THE-UUI
 
 ## 3. Give a person access to publish from Claude Code
 
-The Identity Center administrator, in the Identity Center administration account (not
-380277572095):
+The Identity Center administrator does this, in the Identity Center administration account
+(not 380277572095), with their own profile for that account. Set the three values first:
 
 ```bash
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+export AWS_PROFILE="PUT-THE-ADMINISTRATOR-PROFILE-HERE"   # not binfx-web-admin
+STATE_BUCKET="PUT-THE-STATE-BUCKET-HERE"                  # in the administration account
+STATE_REGION="eu-west-2"
+aws sso login --profile "$AWS_PROFILE"
+
 cd infra/identity-center
-[ -e terraform.tfvars ] || cp terraform.tfvars.example terraform.tfvars   # then set assignments
-terraform init -backend-config="bucket=<state bucket in that account>" -backend-config="region=<its region>"
-terraform plan -out=identity.tfplan
+[ -e terraform.tfvars ] || cp terraform.tfvars.example terraform.tfvars
+"${EDITOR:-nano}" terraform.tfvars                         # set assignments
+terraform init -input=false -backend-config="bucket=$STATE_BUCKET" -backend-config="region=$STATE_REGION"
+terraform plan -input=false -out=identity.tfplan
 terraform apply identity.tfplan
 ```
 
