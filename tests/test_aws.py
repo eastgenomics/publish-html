@@ -1,9 +1,10 @@
 # tests/test_aws.py
 import pytest
 from botocore.exceptions import ClientError, ConnectTimeoutError
+from conftest import NetworkBlocked
 
 from helpers import CREDS, SSO_CONFIG, WEB_CONFIG, ShortCircuit, capture_requests, write_config
-from publish_html import aws
+from publish_html import aws, cli, credentials, uploader
 from publish_html.config import load_config
 
 PINNED = ["sts.eu-west-2.amazonaws.com", "sts.eu-west-2.amazonaws.com",
@@ -67,11 +68,24 @@ def test_config_file_override_is_live_for_an_unpinned_client(monkeypatch, tmp_pa
 
 def test_tests_cannot_reach_the_network():
     """The autouse guard stops any request a test forgot to stub."""
-    from conftest import NetworkBlocked
-
     client = aws.signed_sts_client("eu-west-2", CREDS)
     with pytest.raises(NetworkBlocked, match="sts.eu-west-2.amazonaws.com"):
         client.get_caller_identity()
+
+
+def test_the_network_guard_escapes_the_package_error_handling(html, tmp_path):
+    """Code that turns AWS failures into PublishErrors (except Exception) can't absorb the guard."""
+    with pytest.raises(NetworkBlocked):
+        credentials.web_identity_credentials(aws.unsigned_sts_client("eu-west-2"),
+                                             WEB_CONFIG["auth"]["role_arn"], "t.t.t", "job-x")
+    with pytest.raises(NetworkBlocked):
+        uploader.upload(aws.s3_client("eu-west-2", CREDS), b"x", "cuh-test-viewer", "dx/x.html",
+                        "no-store")
+    token = tmp_path / "token"
+    token.write_text("t.t.t")
+    with pytest.raises(NetworkBlocked):
+        cli.main(["--html", str(html), "--config", str(write_config(tmp_path, WEB_CONFIG)),
+                  "--token-file", str(token)])
 
 
 def test_network_hosts_for_sso_target(tmp_path):

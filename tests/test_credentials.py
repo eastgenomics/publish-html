@@ -2,6 +2,7 @@
 import datetime
 import hashlib
 import json
+import os
 
 import botocore.credentials
 import botocore.httpsession
@@ -230,6 +231,8 @@ class TestSso:
         assert seen == [(EXPECTED_HOSTS["CreateToken"], "CreateToken"),
                         (EXPECTED_HOSTS["GetRoleCredentials"], "GetRoleCredentials")]
 
+    @pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0,
+                        reason="root can write a read-only directory")
     def test_sso_refresh_in_a_read_only_cache_asks_for_login(self, monkeypatch, tmp_path, sso_cache_dir):
         """Claude Code's sandbox: the refresh succeeds but the new token cannot be written back."""
         _write_profile(monkeypatch, tmp_path)

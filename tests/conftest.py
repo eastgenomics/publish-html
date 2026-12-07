@@ -7,8 +7,11 @@ import botocore.tokens
 import pytest
 
 
-class NetworkBlocked(AssertionError):
-    """A request reached botocore's HTTP layer: every AWS call in these tests must be stubbed."""
+class NetworkBlocked(BaseException):
+    """A request reached botocore's HTTP layer: every AWS call in these tests must be stubbed.
+
+    A BaseException, so the package's own `except Exception` handlers (which turn AWS failures
+    into PublishErrors) can't absorb it: a test with a missing stub fails instead of passing."""
 
 
 @pytest.fixture(autouse=True)
