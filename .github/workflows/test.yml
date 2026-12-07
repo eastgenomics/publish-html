@@ -1,0 +1,31 @@
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+# No AWS credentials anywhere: every AWS call in the tests is stubbed.
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --require-hashes -r ci/requirements-test.txt
+      - run: python -m pip install --no-deps -e .
+      - run: python -m pytest --cov --cov-fail-under=95
+      - run: python -m ruff check src tests
+      - run: python -m bandit -q -r src
+      # Audit once, on the runtime the DNAnexus worker uses. On 3.10 the lock resolves
+      # filelock 4.1.0 (a pip-audit dependency, CI only): its fixes need Python >= 3.11.
+      - if: matrix.python == '3.12'
+        run: python -m pip_audit -r ci/requirements-test.txt --require-hashes --disable-pip

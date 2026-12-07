@@ -1,0 +1,23 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions: {}
+jobs:
+  wheel:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # create the release; nothing else
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Check the tag matches the package version
+        run: test "v$(grep -Po '(?<=^version = ")[^"]+' pyproject.toml)" = "${GITHUB_REF_NAME}"
+      - run: uv build --wheel
+      - run: cd dist && sha256sum *.whl > SHA256SUMS
+      - run: gh release create "${GITHUB_REF_NAME}" dist/*.whl dist/SHA256SUMS --verify-tag --notes-file CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
