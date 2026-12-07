@@ -1,4 +1,4 @@
-"""Fail on any pip-audit finding except in the named packages.
+"""Fail on any pip-audit finding except in the named packages, and on any dependency not audited.
 
 Used on Python 3.10 only: there the lock resolves filelock 4.1.0 (a pip-audit dependency, CI
 only), the last release that supports 3.10; every fixed filelock release needs Python >= 3.11.
@@ -14,7 +14,11 @@ def main(path: str, allowed: list[str]) -> int:
     with open(path) as handle:
         report = json.load(handle)
     blocking, accepted = [], []
-    for dep in report["dependencies"]:
+    if not report.get("dependencies"):
+        blocking.append("the report lists no dependencies (did pip-audit run?)")
+    for dep in report.get("dependencies", []):
+        if dep.get("skip_reason"):  # not audited: never counted as clean
+            blocking.append(f"{dep['name']} skipped: {dep['skip_reason']}")
         for vuln in dep.get("vulns", []):
             (accepted if dep["name"] in allowed else blocking).append(
                 f"{dep['name']} {dep['version']} {vuln['id']}")
