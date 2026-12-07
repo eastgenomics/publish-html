@@ -47,6 +47,21 @@ mock_provider "aws" {
   }
 }
 
+# Each certificate gets a validation record for its own hostname.
+override_resource {
+  target          = module.claude_code.aws_acm_certificate.site
+  override_during = plan
+  values = {
+    arn = "arn:aws:acm:us-east-1:123456789012:certificate/mock-claude-code"
+    domain_validation_options = [{
+      domain_name           = "pages.east.genomics-resources.uk"
+      resource_record_name  = "_x.pages.east.genomics-resources.uk."
+      resource_record_type  = "CNAME"
+      resource_record_value = "_y.acm-validations.aws."
+    }]
+  }
+}
+
 variables {
   allowed_cidrs = ["192.0.2.0/24"]
   dnanexus_apps = ["eggd_publish_html", "eggd_other_app"]
@@ -70,6 +85,10 @@ run "claude_code_site" {
   assert {
     condition     = module.claude_code.fqdn == "pages.east.genomics-resources.uk"
     error_message = "unexpected Claude Code hostname"
+  }
+  assert {
+    condition     = module.claude_code.validation_record_names == ["_x.pages.east.genomics-resources.uk."]
+    error_message = "the Claude Code certificate must be validated by a record for its own hostname"
   }
 }
 

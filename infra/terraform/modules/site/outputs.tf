@@ -8,3 +8,4 @@ output "ipv6_enabled" { value = aws_cloudfront_distribution.site.is_ipv6_enabled
 output "lifecycle_rules" { value = aws_s3_bucket_lifecycle_configuration.site.rule }
 output "distribution_id" { value = aws_cloudfront_distribution.site.id }
 output "cloudfront_domain_name" { value = aws_cloudfront_distribution.site.domain_name }
+output "validation_record_names" { value = [for r in aws_route53_record.cert_validation : r.name] }

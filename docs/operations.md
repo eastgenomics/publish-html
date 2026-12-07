@@ -1,22 +1,43 @@
 # publish-html — operations
 
 Procedures for the two sites and their publishers. AWS changes are made by a person with the
-right access; nothing here runs in CI. Unset static keys first so the named profile is used:
+right access; nothing here runs in CI.
+
+| Root | Account | Applied by | State |
+|---|---|---|---|
+| `infra/terraform` | 380277572095, profile `binfx-web-admin` | the team | `s3://binfx-terraform-state-380277572095/eggd_publish_html/terraform.tfstate` (unchanged from `eggd_publish_html`) |
+| `infra/identity-center` | the account that administers IAM Identity Center (the organization's management account, or its delegated administrator), **not** 380277572095 | the Identity Center administrator | `publish-html/identity-center.tfstate`, in a state bucket of that account, given at `terraform init` |
+
+Every command below runs in a shell where static keys can't override the named profile:
 
 ```bash
-unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+export AWS_PROFILE=binfx-web-admin   # infra/terraform only; see §3 for infra/identity-center
+aws sso login --profile "$AWS_PROFILE"
 ```
 
-| Root | Account | State |
+What is tracked, and what is local:
+
+| Setting | Where | Why |
 |---|---|---|
-| `infra/terraform` | 380277572095 | `s3://binfx-terraform-state-380277572095/eggd_publish_html/terraform.tfstate` (unchanged from `eggd_publish_html`) |
-| `infra/identity-center` | the Identity Center administrator's account | `publish-html/identity-center.tfstate`; bucket and region given at `terraform init -backend-config=...` |
+| `dnanexus_apps` (who can publish to the DNAnexus site) | the `default` in `infra/terraform/variables.tf`, changed only by a reviewed PR | It is the trust policy; every apply must use the reviewed value |
+| `allowed_cidrs` (hospital egress) | `infra/terraform/terraform.tfvars`, gitignored | Not published in this public repository |
+| `assignments` (who can publish from Claude Code) | `infra/identity-center/terraform.tfvars`, gitignored | Identity Center user and group IDs are not published; record each change on the Jira issue |
+
+`terraform.tfvars` must never set `dnanexus_apps`: a local value there would silently override the
+reviewed default.
 
 ## 0. Plan and apply `infra/terraform`
 
+On a fresh checkout, create `terraform.tfvars` from the example and fill in the hospital egress
+CIDRs (the same values as the live web ACL; ask the team, or read the WAF IP set
+`eggd-publish-html-hospital-egress` in us-east-1). Never overwrite an existing file:
+
 ```bash
 cd infra/terraform
-[ -e terraform.tfvars ] || cp terraform.tfvars.example terraform.tfvars   # never overwrite
+[ -e terraform.tfvars ] || cp terraform.tfvars.example terraform.tfvars
+grep -q 'x.x.x.x' terraform.tfvars && echo "STOP: fill in allowed_cidrs first"
+grep -q '^dnanexus_apps' terraform.tfvars && echo "STOP: remove dnanexus_apps from terraform.tfvars"
 terraform init
 terraform plan -out=publish.tfplan
 ```
@@ -24,32 +45,62 @@ terraform plan -out=publish.tfplan
 The first plan after moving from `eggd_publish_html` must read `… to add, … to change, 0 to
 destroy`, with no `must be replaced`. The `moved {}` blocks in `moved.tf` carry the DNAnexus site
 into `module.dnanexus`. If the plan shows any destroy or replacement of a DNAnexus-site resource,
-stop and fix `moved.tf`; never apply it. The Claude Code site's certificate waits for DNS
-validation in the existing delegated zone `east.genomics-resources.uk`, so no new delegation is
-needed.
+stop and fix `moved.tf`; never apply it. Expected in-place changes: the `Repo` tag, the IAM role
+description, and the logs bucket policy (a second source bucket). The Claude Code site's
+certificate is validated in the existing delegated zone `east.genomics-resources.uk`, so no new
+delegation is needed.
+
+Apply only the reviewed plan file: `terraform apply publish.tfplan`.
 
 ## 1. Take down a page
 
+Set the three values first, then run the two commands as they are. From the repository root,
+for a DNAnexus page:
+
 ```bash
-aws s3api delete-object --bucket <bucket> --key <prefix>/<uuid>.html --profile <admin-profile>
-aws cloudfront create-invalidation --distribution-id <id> --paths "/<prefix>/<uuid>.html" --profile <admin-profile>
+BUCKET=cancer-igv
+KEY="igv/PUT-THE-UUID-HERE.html"   # the URL path, without the leading slash
+DISTRIBUTION_ID=$(terraform -chdir=infra/terraform output -raw cloudfront_distribution_id)
+
+aws s3api delete-object --bucket "$BUCKET" --key "$KEY"
+aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" --paths "/$KEY"
 ```
-Record the take-down (who, what, why) on the Jira issue. Copies users have saved can't be recalled.
+
+For a Claude Code page use `BUCKET=binfx-claude-pages`, `KEY="claude/PUT-THE-UUID-HERE.html"` and the
+`claude_code_cloudfront_distribution_id` output. Record the take-down (who, what, why) on the Jira issue. Copies users have saved can't be recalled.
 
 ## 2. Allow another DNAnexus app to publish
 
 1. Prefer adding `eggd_publish_html` as a stage in the workflow, which needs no change here.
-2. If the app must publish itself, it needs a reviewed PR that adds its bare name to `dnanexus_apps` in `terraform.tfvars`. The app vendors the same wheel and config, and requests its token with `--aud eggd-publish-html --subject_claims app_name --subject_claims project_id`. Note that it then shares the prefix (specification/DESIGN.md limitation 8.10).
+2. If the app must publish itself, open a PR that adds its bare name to the `dnanexus_apps`
+   default in `infra/terraform/variables.tf`, then plan and apply (§0) after it is merged.
+   - Add only an app that **already exists** and whose developers are `org-emee_1`. DNAnexus app
+     names are global: a name nobody has created yet could be created by anyone, and its jobs
+     would then be able to publish.
+   - The app vendors the same wheel and config, and requests its token with
+     `--aud eggd-publish-html --subject_claims app_name --subject_claims project_id`.
+   - It then shares the prefix with every other listed app (specification/DESIGN.md limitation 8.10).
 
 ## 3. Give a person access to publish from Claude Code
 
-Add their user (pilot) or group (rollout) to `assignments` in `infra/identity-center`, and apply.
-Rollout to anyone beyond the pilot user waits for specification/DESIGN.md §11.6.
+The Identity Center administrator, in the Identity Center administration account (not
+380277572095):
+
+```bash
+cd infra/identity-center
+[ -e terraform.tfvars ] || cp terraform.tfvars.example terraform.tfvars   # then set assignments
+terraform init -backend-config="bucket=<state bucket in that account>" -backend-config="region=<its region>"
+terraform plan -out=identity.tfplan
+terraform apply identity.tfplan
+```
+
+Add the user (pilot) or group (rollout) to `assignments`. Rollout to anyone beyond the pilot
+user waits for specification/DESIGN.md §11.6.
 
 ## 4. Change the hospital IP allow-list
 
 Edit `allowed_cidrs` in `infra/terraform/terraform.tfvars` (each `/24` or narrower, IPv4), then
-plan and apply. Both sites change together, because they share the web ACL.
+plan and apply (§0). Both sites change together, because they share the web ACL.
 
 ## 5. Release a new library version
 
