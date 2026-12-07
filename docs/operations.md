@@ -40,28 +40,32 @@ cd infra/terraform
 "${EDITOR:-nano}" terraform.tfvars
 ```
 
-**Step 2:** check, init and plan, in one block that stops at the first problem. The last check
-confirms that the saved plan uses the reviewed `dnanexus_apps` default from `variables.tf`, and
-not a local override.
+**Step 2, every time:** check, init and plan from `infra/terraform`, in one block that stops at the
+first problem. The checks before the plan refuse any local setting of `dnanexus_apps` (in a
+tfvars file of either format, the environment, or `TF_CLI_ARGS*`). The check after it confirms
+that the saved plan's `dnanexus_apps` is the reviewed default, which Terraform records in the
+plan itself.
 
 ```bash
+cd "$(git rev-parse --show-toplevel)/infra/terraform"
 (
   set -euo pipefail
   if grep -q 'x\.x\.x\.x' terraform.tfvars; then
     echo "STOP: allowed_cidrs still has the example values" >&2; exit 1
   fi
-  if grep -Eqs '^[[:space:]]*dnanexus_apps[[:space:]]*=' terraform.tfvars ./*.auto.tfvars \
-     || [ -n "${TF_VAR_dnanexus_apps:-}" ]; then
-    echo "STOP: dnanexus_apps is set locally; remove it and use the reviewed default" >&2; exit 1
+  if grep -qs 'dnanexus_apps' ./*.tfvars ./*.tfvars.json \
+     || env | grep -q '^TF_VAR_dnanexus_apps=' \
+     || env | grep -q '^TF_CLI_ARGS'; then
+    echo "STOP: dnanexus_apps or TF_CLI_ARGS is set locally; remove it and use the reviewed default" >&2
+    exit 1
   fi
   terraform init -input=false
   terraform plan -input=false -out=publish.tfplan
   terraform show -json publish.tfplan | python3 -c '
-import json, re, sys
-planned = json.load(sys.stdin)["variables"]["dnanexus_apps"]["value"]
-text = open("variables.tf").read()
-block = text[text.index("variable \"dnanexus_apps\""):]
-default = json.loads(re.search(r"default\s*=\s*(\[[^\]]*\])", block).group(1))
+import json, sys
+plan = json.load(sys.stdin)
+planned = plan["variables"]["dnanexus_apps"]["value"]
+default = plan["configuration"]["root_module"]["variables"]["dnanexus_apps"]["default"]
 if planned != default:
     sys.exit(f"STOP: the plan uses dnanexus_apps {planned}; the reviewed default is {default}")
 print("dnanexus_apps in the plan is the reviewed default:", planned)'

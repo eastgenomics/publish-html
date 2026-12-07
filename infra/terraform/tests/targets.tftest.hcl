@@ -43,7 +43,12 @@ mock_provider "aws" {
   }
 }
 
-# Real-looking values where an assertion compares them with the target.
+# Real-looking values where an assertion compares them with the target, and a distinctive
+# document for the upload policy, so the attachment check can tell it from any other document.
+override_data {
+  target = data.aws_iam_policy_document.dnanexus_upload
+  values = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"MockDnanexusUpload\",\"Effect\":\"Allow\",\"Action\":\"s3:PutObject\",\"Resource\":\"*\"}]}" }
+}
 override_resource {
   target          = module.dnanexus.aws_s3_bucket.site
   override_during = plan
@@ -92,7 +97,7 @@ run "dnanexus_target_matches" {
     error_message = "the upload role may only PutObject under the target's bucket and prefix"
   }
   assert {
-    condition     = aws_iam_role_policy.upload.role == aws_iam_role.upload.id && aws_iam_role_policy.upload.policy == data.aws_iam_policy_document.dnanexus_upload.json
+    condition     = aws_iam_role_policy.upload.role == aws_iam_role.upload.id && strcontains(aws_iam_role_policy.upload.policy, "MockDnanexusUpload")
     error_message = "the upload policy must be attached to the upload role"
   }
 }

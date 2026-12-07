@@ -9,6 +9,12 @@ mock_provider "aws" {
   }
 }
 
+# A distinctive document for the publish policy, so the attachment check can tell it from any other.
+override_data {
+  target = data.aws_iam_policy_document.publish
+  values = { json = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"MockClaudeCodePublish\",\"Effect\":\"Allow\",\"Action\":\"s3:PutObject\",\"Resource\":\"*\"}]}" }
+}
+
 override_resource {
   target          = aws_ssoadmin_permission_set.publish
   override_during = plan
@@ -53,7 +59,7 @@ run "policy_is_attached_to_the_permission_set" {
 
   assert {
     condition = (aws_ssoadmin_permission_set_inline_policy.publish.permission_set_arn == aws_ssoadmin_permission_set.publish.arn
-      && aws_ssoadmin_permission_set_inline_policy.publish.inline_policy == data.aws_iam_policy_document.publish.json
+      && strcontains(aws_ssoadmin_permission_set_inline_policy.publish.inline_policy, "MockClaudeCodePublish")
     && aws_ssoadmin_permission_set_inline_policy.publish.instance_arn == "arn:aws:sso:::instance/ssoins-0000000000000000")
     error_message = "the create-only policy must be the permission set's inline policy"
   }
