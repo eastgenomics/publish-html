@@ -1,0 +1,5 @@
+# Build backend and frontend for the wheel (release.yml), and hatchling's editable-install
+# helper for the test install; used with --no-build-isolation, so nothing unpinned is fetched.
+build
+editables
+hatchling>=1.25

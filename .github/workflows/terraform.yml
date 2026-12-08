@@ -1,0 +1,41 @@
+name: terraform
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+      - "targets/**"
+      - "ci/requirements-checkov.*"
+      - ".github/workflows/terraform.yml"
+  push:
+    branches: [main]
+# No AWS credentials and no AWS calls: init -backend=false and mocked providers (providers and
+# checkov are still downloaded). Plan and apply stay manual.
+permissions:
+  contents: read
+jobs:
+  terraform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.16.5" # the version used for the apply; >= 1.10 for S3 use_lockfile
+          terraform_wrapper: false
+      - run: |
+          for d in infra/terraform infra/identity-center; do
+            terraform -chdir=$d fmt -check -recursive
+            terraform -chdir=$d init -backend=false -input=false
+            terraform -chdir=$d validate
+            terraform -chdir=$d test
+          done
+      - run: shellcheck infra/bootstrap-state-bucket.sh
+      - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --require-hashes -r ci/requirements-checkov.txt
+      - name: The checkov lock still pins what requirements-checkov.in asks for
+        run: python -m pip show checkov >/dev/null && grep -q '^checkov==' ci/requirements-checkov.txt
+      - run: checkov -d infra --quiet --compact

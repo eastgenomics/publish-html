@@ -1,0 +1,2 @@
+# CI-only IaC scanner, never shipped (terraform workflow).
+checkov
