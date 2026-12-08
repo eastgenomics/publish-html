@@ -11,8 +11,8 @@ def upload(s3_client, body: bytes, bucket: str, key: str, cache_control: str) ->
 
     Send one ``PutObject`` with ``If-None-Match: *``, ``Content-Type: text/html;
     charset=utf-8`` and ``cache_control``. Raise :class:`OverwriteRefused` if the key exists (or
-    a concurrent write to it wins), and :class:`UploadError`, with the AWS error code only, for
-    any other failure.
+    a concurrent write to it wins), and :class:`UploadError` for any other failure; its message has
+    only the summary from :func:`aws_error_code`, never the AWS message.
     """
     try:
         s3_client.put_object(Bucket=bucket, Key=key, Body=body, ContentType=CONTENT_TYPE,

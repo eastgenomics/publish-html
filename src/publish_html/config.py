@@ -72,7 +72,8 @@ def load_config(path: str | Path) -> Target:
 
     ``auth.method`` selects :class:`WebIdentityAuth` or :class:`SsoProfileAuth`. Raise
     :class:`ConfigError` if the file can't be read or parsed, or breaks any rule of the schema
-    (REFERENCE.md §2).
+    (REFERENCE.md §2). One known exception: an ``auth.method`` that is a JSON array or object
+    raises :class:`TypeError` instead (eastgenomics/publish-html#5).
     """
     try:
         raw = json.loads(Path(path).read_text())
