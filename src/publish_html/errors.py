@@ -1,10 +1,12 @@
 """Exceptions for every failure the CLI reports.
 
 Every expected failure of a publish (bad config, inputs or credentials, a refused or failed
-upload) is a :class:`PublishError` subclass. For AWS failures the message carries only the summary
-from :func:`publish_html.aws.aws_error_code` (error code and HTTP status, or the exception's class
-name), never the AWS or botocore error message, which could echo request data such as the job
-identity token. The original exception is chained as ``__cause__``.
+upload) is a :class:`PublishError` subclass. A message never contains an AWS or botocore error
+message, which could echo request data such as the job identity token. Where it describes an AWS
+failure it carries the summary from :func:`publish_html.aws.aws_error_code` (error code and HTTP
+status, or the exception's class name), except for the fixed messages of
+:class:`OverwriteRefused` and of an SSO login that is needed. The original exception is chained
+as ``__cause__``.
 """
 
 
