@@ -1,5 +1,4 @@
-# src/publish_html/publisher.py
-"""The six-step publish: inputs, name, file, key, credentials, upload."""
+"""The publish operation: check the inputs, log in, and upload one page."""
 
 from __future__ import annotations
 
@@ -18,7 +17,19 @@ from .uploader import upload
 def publish(html_path, target: Target, *, token: str | None = None, job_id: str = "",
             sts_client=None, s3_client_factory=None, sso_loader=None,
             object_id=None) -> PublishResult:
-    """Upload html_path to target and return the result. Raises PublishError on any failure."""
+    """Publish the HTML file at ``html_path`` to ``target`` and return the result.
+
+    The steps, in order: check the login inputs (a ``web_identity`` target needs a non-blank
+    ``token``; an ``sso_profile`` target must not get one), check the file name ends in
+    ``.html``, read the file (refusing an empty file or one over ``target.max_bytes``), build the
+    key under a new random UUID, get credentials, and upload create-only. On the SSO path the
+    identity is checked before any S3 client is created.
+
+    ``job_id`` becomes the STS session name. ``sts_client``, ``s3_client_factory``,
+    ``sso_loader`` and ``object_id`` replace the real clients, the SSO loader and the random UUID
+    in tests; ``object_id`` must be a UUID. Raise a :class:`PublishError` subclass on any
+    failure; nothing is printed.
+    """
     auth = target.auth
     path = Path(html_path)
 

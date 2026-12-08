@@ -1,5 +1,9 @@
-# src/publish_html/errors.py
-"""Every failure the CLI reports is a PublishError. Messages never contain AWS error messages."""
+"""Exceptions for every failure the CLI reports.
+
+Every failure that should stop a publish is a :class:`PublishError` subclass. Messages carry AWS
+error codes and HTTP statuses only, never AWS or botocore error messages, which could echo request
+data such as the job identity token.
+"""
 
 
 class PublishError(Exception):
