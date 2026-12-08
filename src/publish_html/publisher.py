@@ -31,9 +31,10 @@ def publish(html_path, target: Target, *, token: str | None = None, job_id: str 
     clients, the SSO loader and the random UUID in tests. Nothing is printed.
 
     Raise a :class:`PublishError` subclass for every expected failure (inputs, credentials,
-    identity, upload). Other exceptions can escape: :class:`ValueError` if ``object_id`` is given
-    but is not a UUID, and a botocore exception if creating a client fails, for example on a
-    malformed AWS config file.
+    identity, upload). Other exceptions can escape: :class:`ValueError` if ``object_id`` is a
+    non-UUID value that is true in a boolean context (a false one such as ``""`` is replaced by a
+    random UUID; see eastgenomics/publish-html#5), and a botocore exception if creating a client
+    fails, for example on a malformed AWS config file.
     """
     auth = target.auth
     path = Path(html_path)
