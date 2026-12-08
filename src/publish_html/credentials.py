@@ -8,7 +8,8 @@ No function here prints or logs a token or credential, and the job identity toke
 returned. The :class:`Credentials` they return hold secret values (the session token among them):
 callers must not log or serialise them. Errors raised here chain the original botocore exception
 as ``__cause__``, whose message may echo request data, so library callers should not print raw
-tracebacks (the CLI never does).
+tracebacks. (For any exception raised while loading the config or publishing, the CLI prints one
+``ERROR:`` line, with no traceback and no chained cause.)
 """
 
 from __future__ import annotations
