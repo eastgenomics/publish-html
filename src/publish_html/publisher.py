@@ -25,10 +25,15 @@ def publish(html_path, target: Target, *, token: str | None = None, job_id: str 
     key under a new random UUID, get credentials, and upload create-only. On the SSO path the
     identity is checked before any S3 client is created.
 
-    ``job_id`` becomes the STS session name. ``sts_client``, ``s3_client_factory``,
-    ``sso_loader`` and ``object_id`` replace the real clients, the SSO loader and the random UUID
-    in tests; ``object_id`` must be a UUID. Raise a :class:`PublishError` subclass on any
-    failure; nothing is printed.
+    ``job_id`` becomes the STS session name through :func:`session_name` (characters outside
+    the allowed set replaced, at most 64 characters, ``"publish-html"`` if blank).
+    ``sts_client``, ``s3_client_factory``, ``sso_loader`` and ``object_id`` replace the real
+    clients, the SSO loader and the random UUID in tests. Nothing is printed.
+
+    Raise a :class:`PublishError` subclass for every expected failure (inputs, credentials,
+    identity, upload). Other exceptions can escape: :class:`ValueError` if ``object_id`` is given
+    but is not a UUID, and a botocore exception if creating a client fails, for example on a
+    malformed AWS config file.
     """
     auth = target.auth
     path = Path(html_path)
