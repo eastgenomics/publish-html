@@ -1,5 +1,9 @@
-# src/publish_html/config.py
-"""Strict target-config loading. No network, no AWS config files."""
+"""Strict loading of target config files.
+
+Every key is required and no others are allowed, at the top level and in ``auth``; types must
+match exactly, ``"TODO"`` placeholders are refused, and string values are checked against the
+patterns below. Loading never touches the network or the AWS config files.
+"""
 
 from __future__ import annotations
 
@@ -37,6 +41,11 @@ AUTH_CHECKS = {
 
 
 def _check_shape(obj: dict, schema: dict, where: str) -> None:
+    """Raise :class:`ConfigError` unless ``obj`` has exactly the keys and types in ``schema``.
+
+    ``where`` prefixes key names in messages (``""`` or ``"auth."``). A value of ``"TODO"`` is
+    refused as a placeholder.
+    """
     missing = sorted(set(schema) - set(obj))
     if missing:
         raise ConfigError(f"config is missing keys: {', '.join(where + k for k in missing)}")
@@ -52,13 +61,19 @@ def _check_shape(obj: dict, schema: dict, where: str) -> None:
 
 
 def _check_patterns(obj: dict, checks: dict, where: str) -> None:
+    """Raise :class:`ConfigError` if a value in ``obj`` does not match its pattern in ``checks``."""
     for key, pattern in checks.items():
         if not pattern.match(obj[key]):
             raise ConfigError(f"config key {where}{key} is not valid: {obj[key]!r}")
 
 
 def load_config(path: str | Path) -> Target:
-    """Read and validate a target config. Raises ConfigError on any problem."""
+    """Read and validate the target config at ``path`` and return it as a :class:`Target`.
+
+    ``auth.method`` selects :class:`WebIdentityAuth` or :class:`SsoProfileAuth`. Raise
+    :class:`ConfigError` if the file can't be read or parsed, or breaks any rule of the schema
+    (REFERENCE.md §2).
+    """
     try:
         raw = json.loads(Path(path).read_text())
     except (OSError, ValueError) as err:

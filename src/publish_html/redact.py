@@ -1,4 +1,5 @@
-# src/publish_html/redact.py
+"""Redaction of the job identity token from messages (ported from eggd_publish_html)."""
+
 import re
 
 # Anything shaped like a JWT, or a fragment of one, is removed from messages. A JWT's header is
@@ -13,7 +14,11 @@ JWT_RE = re.compile(
 
 
 def redact(text, secret: str | None = None) -> str:
-    """Remove the token (and anything JWT-shaped) from a message before it is printed."""
+    """Return ``text`` as a string with the token and anything JWT-shaped replaced.
+
+    ``secret`` (stripped of surrounding whitespace) and every match of :data:`JWT_RE` become
+    ``<redacted-token>``. Used on every error message before it is printed.
+    """
     text = str(text)
     if secret and secret.strip():
         text = text.replace(secret.strip(), "<redacted-token>")
