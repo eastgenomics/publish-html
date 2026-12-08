@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (gitignored) and fill in.
+# Hospital egress CIDRs: same values as allowed_web_cidrs in ../blue-rag/terraform/terraform.tfvars.
+allowed_cidrs = ["x.x.x.x/32", "y.y.y.y/26"]
+
+# Set false if an IAM OIDC provider for job-oidc.dnanexus.com already exists in the account.
+# create_oidc_provider = false
