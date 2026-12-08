@@ -1,5 +1,9 @@
-# src/publish_html/aws.py
-"""Every boto3 client the package uses. Explicit regional endpoints; configured overrides ignored."""
+"""Every boto3 client the package uses.
+
+Each client gets an explicit regional endpoint and ignores configured endpoint overrides
+(``AWS_ENDPOINT_URL*`` and ``endpoint_url`` in the AWS config), so tokens, credentials and page
+content only ever go to AWS. No other module creates a boto3 client.
+"""
 
 from __future__ import annotations
 
@@ -7,8 +11,13 @@ from .models import Credentials, SsoProfileAuth, Target
 
 
 def client_options() -> dict:
-    """Fresh options for every client: botocore rewrites the retries dict it is given
-    (max_attempts 3 -> total_max_attempts 4), so a shared module-level dict must not be used."""
+    """Return a new dict of botocore ``Config`` options for one client.
+
+    The options set 10 s connect and 60 s read timeouts, three standard-mode retries, and
+    ``ignore_configured_endpoint_urls``. A new dict is needed for every client, because botocore
+    rewrites the ``retries`` dict it is given (``max_attempts`` 3 becomes
+    ``total_max_attempts`` 4).
+    """
     return dict(
         connect_timeout=10, read_timeout=60,
         retries={"max_attempts": 3, "mode": "standard"},
@@ -17,11 +26,16 @@ def client_options() -> dict:
 
 
 def _sts_endpoint(region: str) -> str:
+    """Return the regional STS endpoint URL for ``region``."""
     return f"https://sts.{region}.amazonaws.com"
 
 
 def unsigned_sts_client(region: str):
-    """For AssumeRoleWithWebIdentity: the token is the credential, so the call is unsigned."""
+    """Return an unsigned STS client pinned to the regional endpoint.
+
+    Used for ``AssumeRoleWithWebIdentity``: the job identity token is the credential, so the
+    request is not signed.
+    """
     import boto3
     from botocore import UNSIGNED
     from botocore.config import Config
@@ -31,7 +45,10 @@ def unsigned_sts_client(region: str):
 
 
 def signed_sts_client(region: str, credentials: Credentials):
-    """For GetCallerIdentity with credentials already obtained."""
+    """Return an STS client that signs with ``credentials``, pinned to the regional endpoint.
+
+    Used for ``GetCallerIdentity`` on credentials already obtained.
+    """
     import boto3
     from botocore.config import Config
 
@@ -43,6 +60,10 @@ def signed_sts_client(region: str, credentials: Credentials):
 
 
 def s3_client(region: str, credentials: Credentials):
+    """Return an S3 client that signs with ``credentials``, pinned to the regional endpoint.
+
+    It uses virtual-hosted addressing, so requests go to ``<bucket>.s3.<region>.amazonaws.com``.
+    """
     import boto3
     from botocore.config import Config
 
@@ -54,7 +75,11 @@ def s3_client(region: str, credentials: Credentials):
 
 
 def aws_error_code(err: BaseException) -> str:
-    """Service error code and HTTP status, or the exception class. Never the message."""
+    """Return a safe summary of an AWS or botocore failure.
+
+    The summary is ``"<Code> (HTTP <status>)"`` (or just the code) when the error carries an AWS
+    error response, and the exception's class name otherwise. The error message is never used.
+    """
     response = getattr(err, "response", None) or {}
     code = response.get("Error", {}).get("Code")
     status = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
@@ -64,7 +89,12 @@ def aws_error_code(err: BaseException) -> str:
 
 
 def network_hosts(target: Target) -> list[str]:
-    """Hosts this target's calls reach (for dxapp.json access.network and sandbox allow-lists)."""
+    """Return the hosts that publishing to ``target`` connects to.
+
+    The list is for network allow-lists (``dxapp.json`` ``access.network``, the Claude Code
+    sandbox). An ``sso_profile`` target also reaches the SSO portal and OIDC hosts; these are
+    derived from the target's region, which must therefore also be the profile's ``sso_region``.
+    """
     region = target.region
     hosts = [f"sts.{region}.amazonaws.com", f"{target.bucket}.s3.{region}.amazonaws.com"]
     if isinstance(target.auth, SsoProfileAuth):

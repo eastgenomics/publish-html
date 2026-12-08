@@ -1,8 +1,8 @@
-# src/publish_html/cli.py
-"""publish-html: publish one HTML file and print its URL.
+"""The ``publish-html`` command: publish one HTML file and print its URL.
 
-A publish failure is one redacted ERROR line on stderr (exit 1); argparse reports bad flags itself
-(usage text, exit 2)."""
+A publish failure is one redacted ``ERROR:`` line on stderr (exit 1); argparse reports bad flags
+itself (usage text, exit 2). No traceback is ever printed.
+"""
 
 from __future__ import annotations
 
@@ -20,6 +20,11 @@ from .redact import redact
 
 
 def parse_args(argv) -> argparse.Namespace:
+    """Parse the command line (``sys.argv[1:]`` when ``argv`` is None).
+
+    There is no flag to choose an object key or ID, and the token is only ever read from
+    ``--token-file``.
+    """
     parser = argparse.ArgumentParser(
         prog="publish-html",
         description="Publish one HTML file to the hospital-network-only site and print its URL.")
@@ -32,6 +37,14 @@ def parse_args(argv) -> argparse.Namespace:
 
 
 def main(argv=None) -> int:
+    """Run the command and return its exit status (0 on success, 1 on any failure).
+
+    Load the target config, read the token file for a ``web_identity`` target (it is refused for
+    an ``sso_profile`` target), and call :func:`publisher.publish`. On success print the URL, or
+    the whole result as one JSON line with ``--json``. On a :class:`PublishError` print
+    ``ERROR: <message>`` with the token and anything JWT-shaped redacted; on any other exception
+    print only its class name.
+    """
     args = parse_args(argv)
     token = None
     try:
@@ -58,4 +71,5 @@ def main(argv=None) -> int:
 
 
 def entry() -> None:
+    """Run :func:`main` and exit with its status (the ``publish-html`` console script)."""
     sys.exit(main())

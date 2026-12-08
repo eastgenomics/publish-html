@@ -1,5 +1,9 @@
-# src/publish_html/credentials.py
-"""Short-lived credentials: DNAnexus web identity, or an SSO profile checked against its target."""
+"""Short-lived AWS credentials for the two publishers.
+
+A DNAnexus job exchanges its job identity token for 900-second role credentials. A person's
+Identity Center profile gives role credentials, which are accepted only for the target's
+permission set in the target's account. No function here prints, logs or returns a token.
+"""
 
 from __future__ import annotations
 
@@ -14,13 +18,22 @@ SESSION_NAME_RE = re.compile(r"[^\w+=,.@-]")
 
 
 def session_name(raw: str) -> str:
-    """STS RoleSessionName: 2-64 chars of [\\w+=,.@-]. Normally the DNAnexus job ID."""
+    r"""Return a valid STS ``RoleSessionName`` made from ``raw`` (normally the DNAnexus job ID).
+
+    Characters outside ``[\w+=,.@-]`` become ``_`` and the result is cut to 64 characters. If
+    fewer than two characters remain, return ``"publish-html"``.
+    """
     name = SESSION_NAME_RE.sub("_", raw or "")[:64]
     return name if len(name) >= 2 else "publish-html"
 
 
 def web_identity_credentials(sts_client, role_arn: str, token: str, name: str) -> Credentials:
-    """Exchange a DNAnexus job identity token for 15-minute role credentials."""
+    """Exchange a DNAnexus job identity token for 15-minute role credentials.
+
+    Call ``AssumeRoleWithWebIdentity`` on ``sts_client`` for ``role_arn`` with session ``name``
+    and ``DurationSeconds=900``. Raise :class:`CredentialError`, with the AWS error code only,
+    if STS refuses or the call fails.
+    """
     try:
         response = sts_client.assume_role_with_web_identity(
             RoleArn=role_arn, RoleSessionName=name, WebIdentityToken=token,
@@ -41,15 +54,18 @@ LOGIN_NEEDED = {
 
 
 def _login_needed(profile: str, why: str = "") -> CredentialError:
+    """Return the error that tells the user to run ``aws sso login`` for ``profile``."""
     return CredentialError(f"SSO login needed{why}: run  aws sso login --profile {profile}")
 
 
 def _open_session(profile: str, region: str):
-    """A boto3 session for the profile whose every client ignores configured endpoint URLs.
+    """Return a boto3 session for ``profile`` whose every client ignores configured endpoints.
 
     botocore builds its own SSO and SSO-OIDC clients to fetch role credentials and refresh the
     SSO token. Those clients carry the SSO bearer and refresh tokens, so they must not follow an
-    AWS_ENDPOINT_URL* variable or an endpoint_url in the AWS config either."""
+    ``AWS_ENDPOINT_URL*`` variable or an ``endpoint_url`` in the AWS config either. Raise
+    :class:`CredentialError` if the AWS config can't be parsed or has no such profile.
+    """
     import boto3
     import botocore.session
     from botocore.exceptions import BotoCoreError
@@ -66,10 +82,14 @@ def _open_session(profile: str, region: str):
 
 
 def load_sso_credentials(profile: str, region: str) -> Credentials:
-    """Role credentials for an Identity Center profile.
+    """Return the role credentials that the Identity Center ``profile`` gives.
 
-    botocore may refresh the cached SSO token and write it back to ~/.aws/sso/cache; inside a
-    sandbox where that directory is read-only the write fails, and the user is asked to log in."""
+    Raise :class:`CredentialError` asking for ``aws sso login`` if there is no usable SSO login.
+    That includes a token botocore refreshed but could not write back to ``~/.aws/sso/cache``,
+    as happens in a sandbox where that directory is read-only. Raise :class:`IdentityMismatch`
+    if the profile gives long-lived keys rather than role credentials. Any other failure is a
+    :class:`CredentialError` with the error code or class name only.
+    """
     session = _open_session(profile, region)
     try:
         resolved = session.get_credentials()
@@ -88,7 +108,13 @@ def load_sso_credentials(profile: str, region: str) -> Credentials:
 
 
 def check_sso_identity(sts_client, auth: SsoProfileAuth) -> str:
-    """Refuse credentials that are not the target's permission set in the target's account."""
+    """Return the caller ARN if the credentials are the target's permission set, else refuse.
+
+    Call ``GetCallerIdentity`` on ``sts_client`` (signed with the credentials to check). The ARN
+    must be an assumed role ``AWSReservedSSO_<permission_set>_<16 hex>`` in ``auth.account_id``.
+    Raise :class:`IdentityMismatch` otherwise, naming the role seen but never the session (user)
+    name, and :class:`CredentialError` if the call fails.
+    """
     try:
         arn = sts_client.get_caller_identity()["Arn"]
     except Exception as err:  # noqa: BLE001 - botocore raises several unrelated classes
