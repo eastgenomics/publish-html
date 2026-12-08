@@ -11,6 +11,11 @@ import sys
 
 
 def main(path: str, allowed: list[str]) -> int:
+    """Return 0 if the pip-audit JSON report at ``path`` passes the gate, 1 if it doesn't.
+
+    Findings in a package named in ``allowed`` are printed as accepted. Any other finding, any
+    dependency pip-audit skipped, and a report that lists no dependencies make the gate fail.
+    """
     with open(path) as handle:
         report = json.load(handle)
     blocking, accepted = [], []
