@@ -1,8 +1,10 @@
 """Exceptions for every failure the CLI reports.
 
-Every failure that should stop a publish is a :class:`PublishError` subclass. Messages carry AWS
-error codes and HTTP statuses only, never AWS or botocore error messages, which could echo request
-data such as the job identity token.
+Every expected failure of a publish (bad config, inputs or credentials, a refused or failed
+upload) is a :class:`PublishError` subclass. For AWS failures the message carries only the summary
+from :func:`publish_html.aws.aws_error_code` (error code and HTTP status, or the exception's class
+name), never the AWS or botocore error message, which could echo request data such as the job
+identity token. The original exception is chained as ``__cause__``.
 """
 
 

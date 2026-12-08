@@ -1,7 +1,7 @@
 """The ``publish-html`` command: publish one HTML file and print its URL.
 
-A publish failure is one redacted ``ERROR:`` line on stderr (exit 1); argparse reports bad flags
-itself (usage text, exit 2). No traceback is ever printed.
+A failed publish prints one redacted ``ERROR:`` line on stderr and exits 1, with no traceback;
+argparse reports bad flags itself (usage text, exit 2).
 """
 
 from __future__ import annotations
@@ -37,13 +37,15 @@ def parse_args(argv) -> argparse.Namespace:
 
 
 def main(argv=None) -> int:
-    """Run the command and return its exit status (0 on success, 1 on any failure).
+    """Run the command and return its exit status: 0 on success, 1 if the publish failed.
 
     Load the target config, read the token file for a ``web_identity`` target (it is refused for
     an ``sso_profile`` target), and call :func:`publisher.publish`. On success print the URL, or
-    the whole result as one JSON line with ``--json``. On a :class:`PublishError` print
-    ``ERROR: <message>`` with the token and anything JWT-shaped redacted; on any other exception
-    print only its class name.
+    the whole result as one JSON line with ``--json``. If loading, reading or publishing raises a
+    :class:`PublishError`, print ``ERROR: <message>`` with the token and anything JWT-shaped
+    redacted; for any other exception there, print only its class name. Bad flags make argparse
+    exit with status 2 (:class:`SystemExit`), and an error writing the result to stdout is not
+    caught.
     """
     args = parse_args(argv)
     token = None

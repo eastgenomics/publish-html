@@ -2,7 +2,13 @@
 
 A DNAnexus job exchanges its job identity token for 900-second role credentials. A person's
 Identity Center profile gives role credentials, which are accepted only for the target's
-permission set in the target's account. No function here prints, logs or returns a token.
+permission set in the target's account.
+
+No function here prints or logs a token or credential, and the job identity token is never
+returned. The :class:`Credentials` they return hold secret values (the session token among them):
+callers must not log or serialise them. Errors raised here chain the original botocore exception
+as ``__cause__``, whose message may echo request data, so library callers should not print raw
+tracebacks (the CLI never does).
 """
 
 from __future__ import annotations
@@ -31,8 +37,8 @@ def web_identity_credentials(sts_client, role_arn: str, token: str, name: str) -
     """Exchange a DNAnexus job identity token for 15-minute role credentials.
 
     Call ``AssumeRoleWithWebIdentity`` on ``sts_client`` for ``role_arn`` with session ``name``
-    and ``DurationSeconds=900``. Raise :class:`CredentialError`, with the AWS error code only,
-    if STS refuses or the call fails.
+    and ``DurationSeconds=900``. Raise :class:`CredentialError` if STS refuses or the call
+    fails; its message has only the summary from :func:`aws_error_code`, never the AWS message.
     """
     try:
         response = sts_client.assume_role_with_web_identity(
@@ -88,7 +94,7 @@ def load_sso_credentials(profile: str, region: str) -> Credentials:
     That includes a token botocore refreshed but could not write back to ``~/.aws/sso/cache``,
     as happens in a sandbox where that directory is read-only. Raise :class:`IdentityMismatch`
     if the profile gives long-lived keys rather than role credentials. Any other failure is a
-    :class:`CredentialError` with the error code or class name only.
+    :class:`CredentialError` with the summary from :func:`aws_error_code` only.
     """
     session = _open_session(profile, region)
     try:
@@ -113,7 +119,8 @@ def check_sso_identity(sts_client, auth: SsoProfileAuth) -> str:
     Call ``GetCallerIdentity`` on ``sts_client`` (signed with the credentials to check). The ARN
     must be an assumed role ``AWSReservedSSO_<permission_set>_<16 hex>`` in ``auth.account_id``.
     Raise :class:`IdentityMismatch` otherwise, naming the role seen but never the session (user)
-    name, and :class:`CredentialError` if the call fails.
+    name, and :class:`CredentialError` (with the :func:`aws_error_code` summary) if the call
+    fails.
     """
     try:
         arn = sts_client.get_caller_identity()["Arn"]
