@@ -1,8 +1,11 @@
-"""Every boto3 client the package uses.
+"""The STS and S3 clients the package uses, and helpers for AWS errors and hosts.
 
-Each client gets an explicit regional endpoint and ignores configured endpoint overrides
-(``AWS_ENDPOINT_URL*`` and ``endpoint_url`` in the AWS config), so tokens, credentials and page
-content only ever go to AWS. No other module creates a boto3 client.
+Each client made here gets an explicit regional endpoint and ignores configured endpoint
+overrides (``AWS_ENDPOINT_URL*`` and ``endpoint_url`` in the AWS config), so tokens, credentials
+and page content only ever go to AWS. No other module calls ``boto3.client``. The SSO and SSO-OIDC
+clients that botocore creates itself, to load an Identity Center profile's credentials, are not
+made here: :mod:`publish_html.credentials` makes them ignore configured overrides too, and they
+use botocore's own regional endpoints.
 """
 
 from __future__ import annotations

@@ -56,7 +56,11 @@ class Target:
 
 @dataclass(frozen=True, repr=False)
 class Credentials:
-    """Short-lived AWS role credentials. Their repr never shows the values."""
+    """Short-lived AWS role credentials; every field is secret.
+
+    ``repr()`` (and so ``str()`` and f-strings) shows a fixed placeholder, but the fields
+    themselves, and ``dataclasses.asdict()``, expose the values: never log or serialise them.
+    """
 
     access_key_id: str
     secret_access_key: str
